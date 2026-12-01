@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from .errors import ClovordExtensionError, ClovordInvalidTokenError
+from .errors import ExtensionError, InvalidTokenError
 from .events import EventErrorPolicy, EventManager
 from .commands import CommandTree
 from .models.channel import Channel
@@ -325,7 +325,7 @@ class Bot:
         module = importlib.import_module(module_name)
         setup = getattr(module, "setup", None)
         if not callable(setup):
-            raise ClovordExtensionError(
+            raise ExtensionError(
                 f"Extension '{module_name}' must expose a callable setup(bot)"
             )
 
@@ -340,7 +340,7 @@ class Bot:
         package = importlib.import_module(package_name)
         package_paths = getattr(package, "__path__", None)
         if package_paths is None:
-            raise ClovordExtensionError(
+            raise ExtensionError(
                 f"'{package_name}' is not a package. Use load_extension() for modules."
             )
 
@@ -356,7 +356,7 @@ class Bot:
     def load_extensions_from_path(self, path: str | Path, *, recursive: bool = True) -> None:
         base_path = Path(path).resolve()
         if not base_path.exists() or not base_path.is_dir():
-            raise ClovordExtensionError(f"Extension path does not exist: {base_path}")
+            raise ExtensionError(f"Extension path does not exist: {base_path}")
 
         pattern = "**/*.py" if recursive else "*.py"
         for index, file_path in enumerate(sorted(base_path.glob(pattern))):
@@ -366,13 +366,13 @@ class Bot:
             module_name = f"clovord_ext_{index}_{file_path.stem}"
             spec = importlib.util.spec_from_file_location(module_name, file_path)
             if spec is None or spec.loader is None:
-                raise ClovordExtensionError(f"Could not load extension spec: {file_path}")
+                raise ExtensionError(f"Could not load extension spec: {file_path}")
 
             module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(module)
             setup = getattr(module, "setup", None)
             if not callable(setup):
-                raise ClovordExtensionError(
+                raise ExtensionError(
                     f"Extension file '{file_path}' must expose a callable setup(bot)"
                 )
 
@@ -382,7 +382,7 @@ class Bot:
     async def start(self, token: str) -> None:
         token = token.strip()
         if not token:
-            raise ClovordInvalidTokenError("Token cannot be empty")
+            raise InvalidTokenError("Token cannot be empty")
 
         self._token = token
         await self.http.start(token)

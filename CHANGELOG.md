@@ -4,6 +4,22 @@ All notable changes to this project will be documented in this file.
 
 The format is based on Keep a Changelog, and this project follows Semantic Versioning.
 
+## [0.1.50] - 2026-12-01
+
+### Changed
+- Exception class names drop the `Clovord` prefix (`Error`, `HTTPError`, `ValidationError`, `FieldError`, `InvalidTokenError`, `GatewayDisconnectedError`, `ExtensionError`).
+
+## [0.1.49] - 2026-12-01
+
+### Changed
+- `ValidationError` keeps only `fields` and `errors`; HTTP status and API code are no longer exposed on the exception.
+
+## [0.1.48] - 2026-12-01
+
+### Added
+- `ValidationError` and `FieldError` for nested invalid form body responses.
+- REST failures with form-body trees raise `ValidationError` instead of a generic HTTP error.
+
 ## [0.1.47] - 2026-11-21
 
 ### Changed

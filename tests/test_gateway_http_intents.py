@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from clovord.errors import ClovordError
+from clovord.errors import Error
 from clovord.gateway.events.presence_update import _build_presence_states
 from clovord.gateway.handler import GatewayClient
 from clovord.http import HTTPClient
@@ -148,7 +148,7 @@ async def test_gateway_error_with_disconnect_is_dispatched_then_raised() -> None
             handled.append(event_name)
 
     gateway = GatewayClient(_EventBot())
-    with pytest.raises(ClovordError, match="Gateway requested disconnect"):
+    with pytest.raises(Error, match="Gateway requested disconnect"):
         await gateway._handle_payload(
             {
                 "op": 7,
@@ -171,7 +171,7 @@ async def test_gateway_error_with_reconnect_false_forbids_reconnect() -> None:
             return None
 
     gateway = GatewayClient(_EventBot())
-    with pytest.raises(ClovordError, match="Gateway requested disconnect"):
+    with pytest.raises(Error, match="Gateway requested disconnect"):
         await gateway._handle_payload(
             {
                 "op": 7,

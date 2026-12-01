@@ -4,7 +4,13 @@ from importlib.metadata import PackageNotFoundError, version
 
 from .bot import Bot
 from .commands import CommandTree, Interaction, InteractionFollowup, InteractionResponse
-from .errors import ClovordError, ClovordExtensionError
+from .errors import (
+    Error,
+    ExtensionError,
+    FieldError,
+    HTTPError,
+    ValidationError,
+)
 from .intents import Intents
 from .models import (
     Channel,
@@ -44,8 +50,11 @@ __all__ = [
     "Interaction",
     "InteractionFollowup",
     "InteractionResponse",
-    "ClovordError",
-    "ClovordExtensionError",
+    "Error",
+    "ExtensionError",
+    "FieldError",
+    "HTTPError",
+    "ValidationError",
     "Intents",
     "Channel",
     "DomainlistEntry",

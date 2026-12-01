@@ -8,9 +8,9 @@ from typing import TYPE_CHECKING, Any
 
 import aiohttp
 from ..errors import (
-    ClovordError,
-    ClovordGatewayDisconnectedError,
-    ClovordInvalidTokenError,
+    Error,
+    GatewayDisconnectedError,
+    InvalidTokenError,
 )
 from ..http import HTTPClient
 from ..utils.logger import get_logger
@@ -63,15 +63,15 @@ class GatewayClient:
             try:
                 await self._connect_once()
                 backoff = 1.0
-            except ClovordInvalidTokenError:
+            except InvalidTokenError:
                 raise
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
-                if isinstance(exc, ClovordError):
+                if isinstance(exc, Error):
                     self._logger.error("%s", exc)
                 else:
-                    wrapped = ClovordGatewayDisconnectedError(str(exc))
+                    wrapped = GatewayDisconnectedError(str(exc))
                     self._logger.error("%s", wrapped)
 
             if self._closing or self._reconnect_forbidden:
@@ -95,7 +95,7 @@ class GatewayClient:
 
     async def _connect_once(self) -> None:
         if self._token is None:
-            raise ClovordError("CLOVORD_GATEWAY_DISCONNECTED", "Gateway token was not provided")
+            raise Error("CLOVORD_GATEWAY_DISCONNECTED", "Gateway token was not provided")
 
         self._bot._mark_disconnected()
         self._session = aiohttp.ClientSession()
@@ -114,7 +114,7 @@ class GatewayClient:
                     elif msg.type == aiohttp.WSMsgType.ERROR:
                         ws_error = ws.exception()
                         reason = str(ws_error) if ws_error is not None else "WebSocket returned an error frame"
-                        raise ClovordGatewayDisconnectedError(reason)
+                        raise GatewayDisconnectedError(reason)
                     elif msg.type in {aiohttp.WSMsgType.CLOSE, aiohttp.WSMsgType.CLOSED}:
                         close_code = ws.close_code
                         if self._is_no_reconnect_close_code(close_code):
@@ -124,12 +124,12 @@ class GatewayClient:
                         if detail:
                             reason = f"{reason}, reason={detail}"
                         reason = f"{reason})"
-                        raise ClovordGatewayDisconnectedError(reason)
+                        raise GatewayDisconnectedError(reason)
 
                 close_code = ws.close_code
                 if self._is_no_reconnect_close_code(close_code):
                     self._reconnect_forbidden = True
-                raise ClovordGatewayDisconnectedError(
+                raise GatewayDisconnectedError(
                     f"Gateway connection ended (code={close_code})"
                 )
         finally:
@@ -191,7 +191,7 @@ class GatewayClient:
 
     async def _identify(self) -> None:
         if self._token is None:
-            raise ClovordInvalidTokenError("Token missing during identify")
+            raise InvalidTokenError("Token missing during identify")
 
         intents_list = self._bot.intents.to_gateway_list()
         payload = {
@@ -218,19 +218,19 @@ class GatewayClient:
             try:
                 raw = msg.data.decode("utf-8")
             except UnicodeDecodeError as exc:
-                raise ClovordGatewayDisconnectedError(
+                raise GatewayDisconnectedError(
                     "Gateway sent non-utf8 binary payload"
                 ) from exc
         else:
-            raise ClovordGatewayDisconnectedError(f"Unsupported gateway frame type: {msg.type}")
+            raise GatewayDisconnectedError(f"Unsupported gateway frame type: {msg.type}")
 
         try:
             payload = json.loads(raw)
         except json.JSONDecodeError as exc:
-            raise ClovordGatewayDisconnectedError("Gateway sent invalid JSON payload") from exc
+            raise GatewayDisconnectedError("Gateway sent invalid JSON payload") from exc
 
         if not isinstance(payload, dict):
-            raise ClovordGatewayDisconnectedError("Gateway payload is not a JSON object")
+            raise GatewayDisconnectedError("Gateway payload is not a JSON object")
 
         return payload
 
@@ -251,7 +251,7 @@ class GatewayClient:
 
     async def _send(self, payload: dict[str, Any]) -> None:
         if self._ws is None or self._ws.closed:
-            raise ClovordGatewayDisconnectedError("Cannot send payload: gateway is disconnected")
+            raise GatewayDisconnectedError("Cannot send payload: gateway is disconnected")
         await self._ws.send_json(payload)
 
     async def update_presence(
@@ -264,7 +264,7 @@ class GatewayClient:
         allowed_statuses = {"online", "idle", "dnd", "invisible", "offline"}
         normalized_status = status.strip().lower()
         if normalized_status not in allowed_statuses:
-            raise ClovordError(
+            raise Error(
                 "CLOVORD_GATEWAY_PRESENCE_INVALID",
                 f"Invalid presence status: {status}",
             )
@@ -284,7 +284,7 @@ class GatewayClient:
         self._logger.debug("Sending presence_update status=%s", normalized_status)
         await self._send(payload)
 
-    def _build_gateway_error_from_payload(self, payload: dict[str, Any]) -> ClovordError:
+    def _build_gateway_error_from_payload(self, payload: dict[str, Any]) -> Error:
         event_name = payload.get("t")
         data = payload.get("d")
         detail = self._format_gateway_error_detail(payload)
@@ -304,19 +304,19 @@ class GatewayClient:
             if isinstance(status, dict):
                 status_code = status.get("code")
                 if isinstance(status_code, int):
-                    return ClovordError(f"CLOVORD_GATEWAY_{status_code}", full_message)
+                    return Error(f"CLOVORD_GATEWAY_{status_code}", full_message)
                 if isinstance(status_code, str) and status_code.strip():
                     normalized = status_code.strip().upper().replace("-", "_")
                     code = normalized if normalized.startswith("CLOVORD_") else f"CLOVORD_GATEWAY_{normalized}"
-                    return ClovordError(code, full_message)
+                    return Error(code, full_message)
 
             remote_code = data.get("code")
             if isinstance(remote_code, str) and remote_code.startswith("CLOVORD_"):
-                return ClovordError(remote_code, full_message)
+                return Error(remote_code, full_message)
             if isinstance(remote_code, int):
-                return ClovordError(f"CLOVORD_GATEWAY_{remote_code}", full_message)
+                return Error(f"CLOVORD_GATEWAY_{remote_code}", full_message)
 
-        return ClovordError("CLOVORD_GATEWAY_DISCONNECTED", full_message)
+        return Error("CLOVORD_GATEWAY_DISCONNECTED", full_message)
 
     @staticmethod
     def _string_or_none(value: Any) -> str | None:

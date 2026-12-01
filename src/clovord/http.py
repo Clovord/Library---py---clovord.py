@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from typing import Any
 
 import aiohttp
 
-from .errors import ClovordHTTPError, ClovordInvalidTokenError
+from .errors import HTTPError, InvalidTokenError, raise_from_api_error
 
 
 class HTTPClient:
@@ -55,7 +56,7 @@ class HTTPClient:
 
     async def _request(self, method: str, path: str, *, auth: bool = True, **kwargs: Any) -> dict[str, Any]:
         if self._session is None or self._session.closed:
-            raise ClovordHTTPError("HTTP client is not started")
+            raise HTTPError("HTTP client is not started")
 
         normalized_path = path if path.startswith("/") else f"/{path}"
         url = f"{self.BASE_URL}{normalized_path}"
@@ -67,7 +68,7 @@ class HTTPClient:
                 headers.setdefault("Content-Type", "application/json")
                 if auth:
                     if self._token is None:
-                        raise ClovordHTTPError("HTTP client is not started")
+                        raise HTTPError("HTTP client is not started")
                     headers["Authorization"] = f"Bot {self._token}"
                 request_kwargs["headers"] = headers
 
@@ -80,11 +81,24 @@ class HTTPClient:
 
                     if response.status in {401, 403}:
                         text = await response.text()
-                        raise ClovordInvalidTokenError(f"Authentication failed: {text or response.reason}")
+                        raise InvalidTokenError(f"Authentication failed: {text or response.reason}")
 
                     if response.status >= 400:
                         text = await response.text()
-                        raise ClovordHTTPError(f"{response.status} {response.reason}: {text}")
+                        payload: dict[str, Any] | None = None
+                        if text:
+                            try:
+                                parsed = json.loads(text)
+                            except Exception:
+                                parsed = None
+                            if isinstance(parsed, dict):
+                                payload = parsed
+                        raise_from_api_error(
+                            http_status=response.status,
+                            reason=response.reason,
+                            text=text,
+                            payload=payload,
+                        )
 
                     if response.status == 204:
                         return {}
@@ -95,9 +109,9 @@ class HTTPClient:
                     text = await response.text()
                     return {"raw": text} if text else {}
 
-            raise ClovordHTTPError("429 Too Many Requests: retry limit reached")
+            raise HTTPError("429 Too Many Requests: retry limit reached")
         except aiohttp.ClientError as exc:
-            raise ClovordHTTPError(str(exc)) from exc
+            raise HTTPError(str(exc)) from exc
 
     def _get_retry_after_seconds(self, response: aiohttp.ClientResponse) -> float:
         header_value = (response.headers.get("Retry-After") or "").strip()
